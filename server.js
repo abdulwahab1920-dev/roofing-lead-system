@@ -6,6 +6,7 @@ const adminExtra=require("./admin-extra");
 const {COMPANY_NAME}=require("./company");
 const {LEGAL,SMS_CONSENT_VERSION,smsConsentLeadIn,smsConsentText}=require("./legal");
 const billing=require("./billing");
+const backup=require("./backup");
 const PORT=Number(process.env.PORT)||3847,HOST="0.0.0.0",PROD=process.env.NODE_ENV==="production",USER=process.env.ADMIN_USERNAME||(PROD?"": "admin"),PASS=process.env.ADMIN_PASSWORD||"",SECRET=process.env.SESSION_SECRET||"";
 const DEMO_MODE=process.env.DEMO_MODE!=="false";
 const COMPANY_PHONE=DEMO_MODE?process.env.DEMO_COMPANY_PHONE||"":process.env.COMPANY_PHONE||"";
@@ -84,6 +85,9 @@ app.post("/admin/billing/setup",billingOnly,async(req,res,next)=>{try{const conf
 app.post("/admin/billing/portal",billingOnly,async(req,res,next)=>{try{const customerId=trim(req.body.customer_id),subscriptionId=trim(req.body.subscription_id);if(!customerId){const config=await billing.getConfig(dbmod.pool);const base=billing.publicBaseUrl(req);return res.status(400).type("html").send(views.billingPage({chrome:await chrome(),presence:billing.presence(config),publicBaseUrl:base,webhookUrl:billing.webhookUrl(base),environment:billing.paddleEnv(),subscriptions:await billing.listSubscriptions(dbmod.pool),error:"Choose a subscription that has a Paddle customer."}));}const url=await billing.portalUrl(billing.createPaddleClient(),customerId,subscriptionId);res.redirect(url);}catch(e){next(e);}});
 app.get("/subscribe",async(req,res,next)=>{if(!billing.paddleEnabled())return sendNotFound(req,res);try{const config=await billing.getConfig(dbmod.pool);res.type("html").send(views.subscribePage({starterPriceId:config.price_starter_id||"",teamPriceId:config.price_team_id||"",clientToken:String(process.env.PADDLE_CLIENT_TOKEN||""),sandbox:billing.paddleEnv()==="sandbox"}));}catch(e){next(e);}});
 app.get("/subscribe/thanks",async(req,res)=>{if(!billing.paddleEnabled())return sendNotFound(req,res);res.type("html").send(views.subscribeThanksPage({sandbox:billing.paddleEnv()==="sandbox"}));});
+function backupOnly(req,res,next){if(!backup.backupEnabled())return sendNotFound(req,res);return admin(req,res,next);}
+app.get("/admin/backup.json",backupOnly,async(req,res,next)=>{try{const payload=await backup.exportDatabase(dbmod.pool);res.set("Cache-Control","no-store");res.set("Content-Type","application/json; charset=utf-8");res.set("Content-Disposition",`attachment; filename="${backup.backupFilename(payload.exported_at)}"`);res.send(JSON.stringify(payload));}catch(e){next(e);}});
+app.get("/admin/backup-counts",backupOnly,async(req,res,next)=>{try{const payload=await backup.exportCounts(dbmod.pool);res.set("Cache-Control","no-store");res.set("Content-Type","application/json; charset=utf-8");res.send(JSON.stringify(payload));}catch(e){next(e);}});
 app.use((req,res)=>sendNotFound(req,res));
 app.use((err,req,res,next)=>{console.error("request failed",err);if(res.headersSent)return next(err);res.status(500).type("text").send("Something went wrong. Please try again.");});
 (async()=>{try{db=await dbmod.open();await demoSeed.maybeResetDemoData(dbmod);const server=app.listen(PORT,HOST,()=>console.log("Roofing CRM listening on "+PORT));await workflow.flagOverdueTasks(dbmod);setInterval(()=>workflow.flagOverdueTasks(dbmod).catch(e=>console.error("overdue check failed",e)),60000).unref();server.on("error",e=>{console.error(e);process.exit(1);});}catch(e){console.error("Startup failed:",e);process.exit(1);}})();

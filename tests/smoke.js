@@ -51,6 +51,7 @@ async function waitForServer(url, child) {
       SEED_DEMO_DATA: "false",
       RESET_DEMO_DATA: "",
       ALLOW_DEMO_RESEED: "",
+      ALLOW_DB_BACKUP: "",
       COMPANY_NAME: "Artific Creations Demo",
       APP_TIMEZONE: "America/Denver",
     },
@@ -514,6 +515,10 @@ async function waitForServer(url, child) {
       headers: { cookie, "x-forwarded-proto": "https" },
     });
     assert.equal(reseedOff.status, 404, "Reseed must not exist unless ALLOW_DEMO_RESEED=1.");
+    const backupOff = await fetch(base + "/admin/backup.json", { headers: { cookie, "x-forwarded-proto": "https" } });
+    assert.equal(backupOff.status, 404, "Backup must not exist unless ALLOW_DB_BACKUP=1.");
+    const backupCountsOff = await fetch(base + "/admin/backup-counts", { headers: { cookie, "x-forwarded-proto": "https" } });
+    assert.equal(backupCountsOff.status, 404, "Backup counts must not exist unless ALLOW_DB_BACKUP=1.");
     const reseedPost = await fetch(base + "/admin/reseed", {
       method: "POST",
       headers: { cookie, "content-type": "application/x-www-form-urlencoded", "x-forwarded-proto": "https" },
